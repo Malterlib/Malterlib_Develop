@@ -61,6 +61,8 @@ namespace NMib::NDevelop
 		bool m_bUnterminated = false;     // The source ends inside the token.
 		bool m_bPlainName = false;        // In C, a word only C++ reserves, which no rule reads as that keyword.
 		bool m_bCpp = false;              // In C, it stands in a branch only C++ compiles: '#ifdef __cplusplus'.
+		uint32 m_iRawInteriorStart = 0;   // Offset from the token start to the first byte after the raw string's opening '('.
+		uint32 m_iRawInteriorEnd = 0;     // Offset from the token start to the raw string's closing ')'. Both offsets are zero without a complete raw string.
 		ch8 const *m_pOperator = nullptr; // In C++, the operator an alternative token spells, 'or' for '||', which the rules read it as.
 		ECodeNameRole m_Roles = ECodeNameRole::mc_None;
 	};
