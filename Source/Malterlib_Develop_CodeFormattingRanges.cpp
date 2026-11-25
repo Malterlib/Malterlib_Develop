@@ -64,11 +64,12 @@ namespace NMib::NDevelop::NPrivate
 			if (iLast < 0 || umint(iLast) < iStart)
 				continue;
 
+			// Indent the opening call's scopes at the same level as the member calls, even when a comment or directive splits the chain.
 			auto nSegmentIndent = iSegment ? _nContinuation : _iIndent;
 			if (fp_FitsInline(iStart, umint(iLast), nSegmentIndent))
 				fp_MarkInline(iStart, umint(iLast));
 			else
-				fp_LayoutScopes(_iNode, iStart, umint(iLast), nSegmentIndent, false, false);
+				fp_LayoutScopes(_iNode, iStart, umint(iLast), nSegmentIndent, false, !iSegment && _nContinuation != _iIndent);
 		}
 
 		return true;
