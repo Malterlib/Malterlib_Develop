@@ -393,10 +393,9 @@ namespace
 		return bSpliced && iAt > 0 && fg_IsIdentifierChar(pText[iAt - 1]);
 	}
 
-	// The quote of the raw string whose prefix starts at _iStart, or zero where none does. Splices go before tokens are read, so
-	// they can stand inside a raw string's prefix and between it and its quote: 'u\' over '8R\' over '"(...)"'. With _bSplices the
-	// prefix is read across them.
-	umint fg_FindRawStringQuote(CLexerCursor const &_Cursor, umint _iStart, bool _bSplices)
+	// Return the raw string's opening quote offset, or zero if no prefix starts at _iStart.
+	// Splices may occur within the prefix or between the prefix and quote.
+	umint fg_FindRawStringQuote(CLexerCursor const &_Cursor, umint _iStart)
 	{
 		auto pText = _Cursor.m_pStart;
 		auto nText = _Cursor.m_nLength;
@@ -407,7 +406,7 @@ namespace
 			{
 				CLexerCursor Cursor = _Cursor;
 				Cursor.m_iOffset = _iFrom;
-				while (_bSplices && Cursor.f_SkipSplice())
+				while (Cursor.f_SkipSplice())
 				{
 				}
 
@@ -454,10 +453,11 @@ namespace
 		return iQuote;
 	}
 
-	// A directive runs to the first line terminator that is neither spliced nor inside a
-	// block comment. Conditional branches are not evaluated; every branch is lexed as text.
-	// o_pComment is set where the directive holds a comment.
-	bool fg_LexPreprocessor(CLexerCursor &_Cursor, bool *o_pComment = nullptr)
+	// A directive runs to the first line terminator that is neither spliced nor inside a block
+	// comment. Conditional branches are not evaluated; every branch is lexed as text.
+	// When _bRawStrings is true, a newline inside a raw string also leaves the directive open.
+	// Each optional output is set to true if the directive contains the corresponding feature.
+	bool fg_LexPreprocessor(CLexerCursor &_Cursor, bool _bRawStrings, bool *o_pComment = nullptr, bool *o_pRawStringLines = nullptr)
 	{
 		bool bUnterminated = false;
 		auto iDirective = _Cursor.m_iOffset;
@@ -588,11 +588,13 @@ namespace
 			// A raw string's line breaks are its text, and do not end the directive: '#define DCode R"(' over 'a' over ')"'.
 			if (fg_IsIdentifierStart(Char) && (!_Cursor.m_iOffset || !fg_IsIdentifierChar(_Cursor.m_pStart[_Cursor.m_iOffset - 1])))
 			{
-				auto iQuote = fg_FindRawStringQuote(_Cursor, _Cursor.m_iOffset, true);
+				auto iQuote = _bRawStrings ? fg_FindRawStringQuote(_Cursor, _Cursor.m_iOffset) : 0;
 				if (iQuote)
 				{
 					_Cursor.m_iOffset = iQuote;
 					bUnterminated |= fg_LexRawString(_Cursor);
+					if (o_pRawStringLines && NStr::fg_StrFindCharsLengthAware<false, false>(_Cursor.m_pStart + iQuote, _Cursor.m_iOffset - iQuote, "\r\n", 2) >= 0)
+						*o_pRawStringLines = true;
 
 					continue;
 				}
@@ -717,6 +719,7 @@ namespace NMib::NDevelop
 		}
 
 		mp_bCpp03 = _pStyle && _pStyle->m_CppStandard == ECppStandard::mc_Cpp03;
+		mp_bRawStrings = !mp_bCpp03 || _Language != ECodeLanguage::mc_Cpp;
 		fp_Lex();
 
 		// C reserves none of the words C++ adds, so they name what the code declares: 'struct CNode *new;'. C's character
@@ -972,9 +975,22 @@ namespace NMib::NDevelop
 
 		CLexerCursor Cursor{mp_Source.f_GetStr(), _Directive.f_GetEnd(), _Directive.m_iOffset};
 		bool bComment = false;
-		fg_LexPreprocessor(Cursor, &bComment);
+		fg_LexPreprocessor(Cursor, mp_bRawStrings, &bComment);
 
 		return bComment;
+	}
+
+	// Use the lexer so a spliced prefix still protects the raw string's line breaks from directive layout.
+	bool CCodeTokenStream::f_HoldsDirectiveRawStringLines(CCodeToken const &_Directive) const
+	{
+		if (_Directive.m_Kind != ECodeTokenKind::mc_Preprocessor)
+			return false;
+
+		CLexerCursor Cursor{mp_Source.f_GetStr(), _Directive.f_GetEnd(), _Directive.m_iOffset};
+		bool bRawStringLines = false;
+		fg_LexPreprocessor(Cursor, mp_bRawStrings, nullptr, &bRawStringLines);
+
+		return bRawStringLines;
 	}
 
 	CStr const &CCodeTokenStream::f_GetSource() const
@@ -1429,7 +1445,7 @@ namespace NMib::NDevelop
 
 			if (Char == '#' && bLineStart)
 			{
-				auto bUnterminated = fg_LexPreprocessor(Cursor);
+				auto bUnterminated = fg_LexPreprocessor(Cursor, mp_bRawStrings);
 				fEmit(ECodeTokenKind::mc_Preprocessor, iStart, bUnterminated);
 
 				continue;
@@ -1473,10 +1489,8 @@ namespace NMib::NDevelop
 
 			if (fg_IsIdentifierStart(Char))
 			{
-				// A raw string's prefix is read across splices, as in a directive, where the code has raw strings: from C++11 on, and
-				// in C, as GNU C reads them. Without them, in C++03, 'R' over '"x"' is a name and a string, as a macro in front of a
-				// string can be.
-				auto iQuote = fg_FindRawStringQuote(Cursor, iStart, !mp_bCpp03);
+				// In C++03, 'R"(a)"' is an identifier followed by an ordinary string.
+				auto iQuote = mp_bRawStrings ? fg_FindRawStringQuote(Cursor, iStart) : 0;
 				if (iQuote)
 				{
 					Cursor.m_iOffset = iQuote;

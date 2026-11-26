@@ -418,6 +418,54 @@ namespace
 				DMibExpect(Unterminated.f_GetTokens().f_GetLast().m_iRawInteriorEnd, ==, 0u);
 			};
 
+			// Without raw strings in C++03, an unspliced newline in this fixture ends the directive.
+			DMibTestCategory("RawStringByLanguage")
+			{
+				auto fKinds = [](CCodeTokenStream const &_Stream)
+					{
+						CStr Kinds;
+						for (auto const &Token : _Stream.f_GetTokens())
+						{
+							if (Token.m_Kind == ECodeTokenKind::mc_Identifier)
+								Kinds += "name " + _Stream.f_GetText(Token) + ";";
+							else if (Token.m_Kind == ECodeTokenKind::mc_StringLiteral)
+								Kinds += "string " + _Stream.f_GetText(Token) + ";";
+							else if (Token.m_Kind == ECodeTokenKind::mc_Preprocessor)
+								Kinds += "directive " + _Stream.f_GetText(Token) + ";";
+						}
+
+						return Kinds;
+					}
+				;
+
+				CCodeFormattingStyle Cpp03 = *fg_MalterlibStyle();
+				Cpp03.f_Apply(CCodeFormattingStyleDocument::fs_Parse("Version: 1\nCppStandard: 03\n"));
+
+				{
+					DMibTestPath("Cpp03");
+					DMibExpect(fKinds(CCodeTokenStream("R\"x(a)x\";\n", &Cpp03, ECodeLanguage::mc_Cpp)), ==, "name R;string \"x(a)x\";");
+				}
+				{
+					DMibTestPath("Directive");
+					CStr Text = "#define DText R\"(\na\n)\"\n";
+					DMibExpect(fKinds(CCodeTokenStream(Text)), ==, "directive #define DText R\"(\na\n)\";");
+					DMibExpect(fKinds(CCodeTokenStream(Text, &Cpp03, ECodeLanguage::mc_Cpp)), ==, "directive #define DText R\"(;name a;string \";");
+				}
+				{
+					// The C profile accepts GNU C raw strings even with CppStandard 03.
+					DMibTestPath("C");
+					DMibExpect(fKinds(CCodeTokenStream("R\"x(a)x\";\n", &Cpp03, ECodeLanguage::mc_C)), ==, "string R\"x(a)x\";");
+					CStr Text = "#define DText R\"(\na\n)\"\n";
+					DMibExpect(fKinds(CCodeTokenStream(Text, &Cpp03, ECodeLanguage::mc_C)), ==, "directive #define DText R\"(\na\n)\";");
+				}
+				{
+					// Changing indentation inside a directive's raw string changes its value, even when the prefix is spliced.
+					DMibTestPath("DirectiveLines");
+					DMibExpectFalse(fg_HasEquivalentCodeTokens("#define DText R\"(\na\n)\"\n", "#define DText R\"(\n\ta\n)\"\n"));
+					DMibExpectFalse(fg_HasEquivalentCodeTokens("#define DText R\\\n\"(\na\n)\"\n", "#define DText R\\\n\"(\n\ta\n)\"\n"));
+				}
+			};
+
 			// GNU C accepts raw strings with spliced prefixes. In C++03, the same spelling gives an identifier and an ordinary string.
 			DMibTestCategory("SplicedRawPrefixByLanguage")
 			{
@@ -1664,6 +1712,20 @@ namespace
 				fExpect("Shift", "03", "COuter<CShift<8 >> 1> > g_Value;\n", "COuter<CShift<8 >> 1> > g_Value;\n");
 				// In the Objective-C header, the shift leaves the angle list open across the line break.
 				fExpect("ObjectiveCHeader", "03", "@interface CFoo <CA<8 >> 1>,\nCB> (CCat)\n@end\n", "@interface CFoo <CA<8 >> 1>, CB> (CCat)\n@end\n");
+
+				{
+					// In C++03, the directive contains an empty macro followed by an ordinary string.
+					DMibTestPath("DirectiveWithoutRawString");
+					CStr Source = "#define R\n#define DText R\"(words\"\nconst int g_A = 1;\n";
+					DMibExpect(fFormat(Source, "First", "03"), ==, "#define R\n#define DText R\"(words\"\nint const g_A = 1;\n");
+				}
+
+				{
+					// The declaration also uses 'R' as an empty macro before an ordinary string.
+					DMibTestPath("ReorderWithoutRawString");
+					CStr Source = "#define R\nchar const *g_Text = R\"(words\";\nconst int g_A = 1;\n";
+					DMibExpect(fFormat(Source, "First", "03"), ==, "#define R\nchar const *g_Text = R\"(words\";\nint const g_A = 1;\n");
+				}
 				{
 					DMibTestPath("ShiftTokens");
 
@@ -4535,6 +4597,24 @@ namespace
 					DMibExpect(fLengthReports("auto g_Json = R\\\v\f\n\"json({\n\t\"" + Value + "\"\n})json\";\n"), ==, TCVector<umint>{});
 					DMibExpect(fLengthReports("auto g_Text = R\\\v\n\"x(\nA\n)x\" + g_" + Value + ";\n"), ==, TCVector<umint>{4});
 					DMibExpect(fLengthReports("#define DJson R\\\n\"json({\n\t\"" + Value + "\"\n})json\"\n"), ==, TCVector<umint>{3});
+
+					{
+						// C++03 measures the ordinary string after the identifier 'R', including its spliced continuation.
+						DMibTestPath("Cpp03");
+						CStr Source = "auto g_Text = R\"(a\\\n" + Value + ")\";\n";
+						DMibExpect(fLengthReports(Source), ==, TCVector<umint>{});
+						auto Request = fg_Request(Source);
+						CCodeFormattingStyle Style = *fg_MalterlibStyle();
+						Style.f_Apply(CCodeFormattingStyleDocument::fs_Parse("Version: 1\nCppStandard: 03\n"));
+						Request.m_pStyle = fg_Construct(fg_Move(Style));
+						TCVector<umint> Lines;
+						for (auto const &Diagnostic : fg_AnalyzeCodeFormatting(Request).m_Diagnostics)
+						{
+							if (Diagnostic.m_Rule == "line-length")
+								Lines.f_Insert(Diagnostic.m_iLine);
+						}
+						DMibExpect(Lines, ==, TCVector<umint>{2});
+					}
 
 					{
 						// The C profile follows GNU C for raw strings, including spliced prefixes.
