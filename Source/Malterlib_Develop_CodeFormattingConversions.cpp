@@ -1393,12 +1393,12 @@ namespace NMib::NDevelop::NPrivate
 		auto const &Nodes = mp_Structure.f_GetNodes();
 		auto const &Node = Nodes[_iNode];
 
-		// Out of scope by decision: a function template's types are substituted in lexical order, so behind the parameters
-		// a dependent return type can turn a substitution failure into a hard error; the standard's trailing return type is
-		// taken to be the form such a template is written in. So is a member's definition outside its class, where the type
-		// behind the parameters is looked up in the class's scope and a member shadowing the type the leading return type names,
-		// 'CFoo::CResult' over '::CResult', would change it. C has no trailing return type.
-		if (mp_Tokens.f_IsC(mp_Tokens.f_GetTokens()[Node.m_iFirstToken]))
+		// Out of scope by decision: a function template's types are substituted in lexical order, so behind the parameters a
+		// dependent return type can turn a substitution failure into a hard error; the standard's trailing return type is taken
+		// to be the form such a template is written in. So is a member's definition outside its class, where the type behind the
+		// parameters is looked up in the class's scope and a member shadowing the type the leading return type names,
+		// 'CFoo::CResult' over '::CResult', would change it. Trailing return types require C++11 or later.
+		if (mp_Tokens.f_IsC(mp_Tokens.f_GetTokens()[Node.m_iFirstToken]) || !fp_HasCppStandard(ECppStandard::mc_Cpp11))
 			return false;
 
 		// A declaration in a macro's argument is text the macro places or turns into a string.
