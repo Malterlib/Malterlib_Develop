@@ -383,6 +383,24 @@ namespace
 				DMibExpect(Stream.f_GetText(Tokens[10]), ==, "#define A \\\n\tB");
 			};
 
+			// A splice joins 'PREFIX_' and 'R' into one identifier, so the following quote starts an ordinary string.
+			DMibTestCategory("SplicedName")
+			{
+				for (CStr const &Text : {CStr("PREFIX_\\\nR\\\n\"x\"\n"), CStr("#define D PREFIX_\\\nR\\\n\"x\"\nint g_A;\n")})
+				{
+					DMibTestPath(Text.f_StartsWith("#") ? "Directive" : "Code");
+					CCodeTokenStream Stream(Text);
+					DMibExpectTrue(Stream.f_IsComplete());
+					CStr Strings;
+					for (auto const &Token : Stream.f_GetTokens())
+					{
+						if (Token.m_Kind == ECodeTokenKind::mc_StringLiteral)
+							Strings += Stream.f_GetText(Token) + ";";
+					}
+					DMibExpect(Strings, ==, Text.f_StartsWith("#") ? CStr("") : CStr("\"x\";"));
+				}
+			};
+
 			// Interior offsets are relative to the token and exclude the parentheses.
 			DMibTestCategory("RawStringInterior")
 			{
@@ -398,6 +416,38 @@ namespace
 				CCodeTokenStream Unterminated("auto g_A = R\"d(a\n");
 				DMibExpectFalse(Unterminated.f_IsComplete());
 				DMibExpect(Unterminated.f_GetTokens().f_GetLast().m_iRawInteriorEnd, ==, 0u);
+			};
+
+			// GNU C accepts raw strings with spliced prefixes. In C++03, the same spelling gives an identifier and an ordinary string.
+			DMibTestCategory("SplicedRawPrefixByLanguage")
+			{
+				auto fStrings = [](CCodeTokenStream const &_Stream)
+					{
+						CStr Strings;
+						for (auto const &Token : _Stream.f_GetTokens())
+						{
+							if (Token.m_Kind == ECodeTokenKind::mc_StringLiteral)
+								Strings += _Stream.f_GetText(Token) + ";";
+						}
+
+						return Strings;
+					}
+				;
+
+				{
+					DMibTestPath("C");
+					CCodeTokenStream Stream("char const *g_Text = R\\\n\"(a\nb)\";\n", nullptr, ECodeLanguage::mc_C);
+					DMibExpectTrue(Stream.f_IsComplete());
+					DMibExpect(fStrings(Stream), ==, "R\\\n\"(a\nb)\";");
+				}
+				{
+					DMibTestPath("Cpp03");
+					CCodeFormattingStyle Style = *fg_MalterlibStyle();
+					Style.f_Apply(CCodeFormattingStyleDocument::fs_Parse("Version: 1\nCppStandard: 03\n"));
+					CCodeTokenStream Stream("R\\\n\"x\"\n", &Style, ECodeLanguage::mc_Cpp);
+					DMibExpectTrue(Stream.f_IsComplete());
+					DMibExpect(fStrings(Stream), ==, "\"x\";");
+				}
 			};
 
 			DMibTestCategory("DirectiveDigitSeparator")
@@ -4475,6 +4525,29 @@ namespace
 					DMibExpect(fLengthReports("#define DText \"a\\\n" + Value + "\"\n"), ==, TCVector<umint>{2});
 					DMibExpect(fLengthReports("#include \"a\\\n" + Value + ".h\"\n"), ==, TCVector<umint>{2});
 					DMibExpect(fLengthReports("#define D" + Value + " R\"(\nA\n)\"\n"), ==, TCVector<umint>{1});
+
+					// A splice before the quote leaves the string's contents on one line, so they still count.
+					DMibExpect(fLengthReports("auto g_Text = R\\\n\"(" + Value + ")\";\n"), ==, TCVector<umint>{2});
+
+					// A splice before the quote still allows the exemption when the raw string's contents span lines.
+					DMibExpect(fLengthReports("auto g_Json = R\\\n\"json({\n\t\"" + Value + "\"\n})json\";\n"), ==, TCVector<umint>{});
+					// Whitespace before the spliced newline can include vertical tabs and form feeds.
+					DMibExpect(fLengthReports("auto g_Json = R\\\v\f\n\"json({\n\t\"" + Value + "\"\n})json\";\n"), ==, TCVector<umint>{});
+					DMibExpect(fLengthReports("auto g_Text = R\\\v\n\"x(\nA\n)x\" + g_" + Value + ";\n"), ==, TCVector<umint>{4});
+					DMibExpect(fLengthReports("#define DJson R\\\n\"json({\n\t\"" + Value + "\"\n})json\"\n"), ==, TCVector<umint>{3});
+
+					{
+						// The C profile follows GNU C for raw strings, including spliced prefixes.
+						DMibTestPath("C");
+						auto Request = fg_Request("char const *g_Json = R\\\n\"json({\n\t\"" + Value + "\"\n})json\";\n");
+						auto Properties = fg_MalterlibProperties();
+						Properties["malterlib_format"] = "malterlib-c";
+						Request.m_Settings = CCodeFormattingSettings(Properties);
+						umint nReports = 0;
+						for (auto const &Diagnostic : fg_AnalyzeCodeFormatting(Request).m_Diagnostics)
+							nReports += Diagnostic.m_Rule == "line-length";
+						DMibExpect(nReports, ==, 0u);
+					}
 
 					{
 						DMibTestPath("ReportedWidth");
