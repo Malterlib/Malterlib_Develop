@@ -2331,6 +2331,41 @@ namespace
 				;
 				fg_ExpectFormat("Pointer", "void f()\n{\n\tauto *pA = &B;\n\tauto C = *pA * 2;\n}\n", "void f()\n{\n\tauto *pA = &B;\n\tauto C = *pA * 2;\n}\n");
 				fg_ExpectFormat("PureVirtual", "struct C\n{\n\tvirtual void f() = 0;\n};\n", "struct C\n{\n\tvirtual void f() = 0;\n};\n");
+				// A macro called in front of a declaration is a specifier, as an attribute or a plain macro is, so the parenthesis
+				// behind the name is the parameter list and its declarators hug their names.
+				fg_ExpectFormat("MacroCallInFront", "DMibReturnsPart() int &f_A(int && _X);\n", "DMibReturnsPart() int &f_A(int &&_X);\n");
+				fg_ExpectFormat("MacroInFront", "DMibOwnActor int &f_D(int && _X);\n", "DMibOwnActor int &f_D(int &&_X);\n");
+				fg_ExpectFormat
+					(
+						"AttributeInFront"
+						, "[[clang::annotate(\"malterlib-returns-part\", \"\")]] int &f_C(int && _X);\n"
+						, "[[clang::annotate(\"malterlib-returns-part\", \"\")]] int &f_C(int &&_X);\n"
+					)
+				;
+				fg_ExpectFormat("MacroCallOnParameter", "int &f_E(DMibReturnsPart() int && _X);\n", "int &f_E(DMibReturnsPart() int &&_X);\n");
+				fg_ExpectFormat
+					(
+						"MacroCallInFrontOfMember"
+						, "struct C\n{\n\tDMibReturnsPart() int &f_A(int && _X) const;\n\tDMibReturnsPart() inline_small int &f_B(int && _X);\n};\n"
+						, "struct C\n{\n\tDMibReturnsPart() int &f_A(int &&_X) const;\n\tDMibReturnsPart() inline_small int &f_B(int &&_X);\n};\n"
+					)
+				;
+				fg_ExpectFormat
+					(
+						"MacroCallInFrontOfTemplateMember"
+						, "struct C\n{\n\ttemplate <typename tf_CType>\n\tDMibReturnsPart() tf_CType &f_A(tf_CType && _X);\n};\n"
+						, "struct C\n{\n\ttemplate <typename tf_CType>\n\tDMibReturnsPart() tf_CType &f_A(tf_CType &&_X);\n};\n"
+					)
+				;
+				// Behind a macro's call an operator, or a function's name called there, leaves the parenthesis that follows an argument
+				// list, whose '*' keeps its spaces, where a parameter list's would hug the name: 'b *c'.
+				fg_ExpectFormat
+					(
+						"MacroCallInExpression"
+						, "void f()\n{\n\tDMibCheck(a) && f_Do(b * c, 1);\n\tDMibFoo(a) f_Bar(b * c);\n\tx = f_Get(a) * f_Do(b * c);\n}\n"
+						, "void f()\n{\n\tDMibCheck(a) && f_Do(b * c, 1);\n\tDMibFoo(a) f_Bar(b * c);\n\tx = f_Get(a) * f_Do(b * c);\n}\n"
+					)
+				;
 			};
 
 			DMibTestCategory("TokenSpace")

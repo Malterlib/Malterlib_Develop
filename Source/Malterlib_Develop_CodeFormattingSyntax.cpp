@@ -165,6 +165,8 @@ namespace
 
 					// A macro the naming lists expands to the type a declarator follows, as 'decltype' does.
 					bool bDecltype = pBeforeChild && (_Tokens.f_IsText(*pBeforeChild, "decltype") || _Tokens.f_HasRole(*pBeforeChild, ECodeNameRole::mc_Macro));
+					// A specifier macro called with arguments stands in front of the type as 'inline' does, and spells none of it.
+					bool bSpecifierMacro = pBeforeChild && _Tokens.f_HasRole(*pBeforeChild, ECodeNameRole::mc_SpecifierMacro);
 					// An attribute qualifies the type in front of it: 'umint __attribute__((address_space(256))) *pAddress'.
 					bool bAttribute
 						= pBeforeChild
@@ -179,7 +181,7 @@ namespace
 						break;
 					}
 
-					bool bTypePart = Child.m_Bracket == ECodeBracket::mc_Angle || Child.m_Bracket == ECodeBracket::mc_Square || bRequires || bDecltype || bAttribute;
+					bool bTypePart = Child.m_Bracket == ECodeBracket::mc_Angle || Child.m_Bracket == ECodeBracket::mc_Square || bRequires || bDecltype || bSpecifierMacro || bAttribute;
 					if (Child.m_Kind != ECodeNodeKind::mc_Group || !bTypePart)
 						return false;
 
@@ -919,6 +921,24 @@ namespace NMib::NDevelop::NPrivate
 
 			if (iChild != _iGroup && bOperand)
 				continue;
+
+			// A macro the naming lists, called where a name follows its parenthesis, is a specifier or a part of the type,
+			// as an attribute is, and holds its own arguments: 'DMibReturnsPart() int &f_Get(int &&_Value)'. No operand of
+			// an expression is followed by a name, and a function's name called there is a call behind a statement-like
+			// macro: 'DMibFoo(a) f_Bar(b * c)'.
+			if (pBeforeChild && (_Tokens.f_HasRole(*pBeforeChild, ECodeNameRole::mc_Macro) || _Tokens.f_HasRole(*pBeforeChild, ECodeNameRole::mc_SpecifierMacro)))
+			{
+				auto iBehind = fg_NextCode(_Tokens, Child.m_iLastToken);
+				auto const *pBehind = iBehind >= 0 ? &Tokens[umint(iBehind)] : nullptr;
+				auto iBehindName = iBehind >= 0 ? fg_NextCode(_Tokens, umint(iBehind)) : aint(-1);
+				bool bCalled = pBehind && _Tokens.f_HasRole(*pBehind, ECodeNameRole::mc_Function) && iBehindName >= 0 && _Tokens.f_IsText(Tokens[umint(iBehindName)], "(");
+				bool bSpecifier = pBehind && pBehind->m_Kind == ECodeTokenKind::mc_Identifier && !fg_IsAnyText(_Tokens, *pBehind, gc_ExpressionKeywords) && !bCalled;
+				if (bSpecifier && iChild == _iGroup)
+					return false;
+
+				if (bSpecifier)
+					continue;
+			}
 
 			// A pointer to function's declarator stands in front of the list: 'void (*pCall)(int _A)'.
 			if (iChild != _iGroup && fg_IsFunctionPointerDeclarator(_Tokens, _Structure, iChild))
