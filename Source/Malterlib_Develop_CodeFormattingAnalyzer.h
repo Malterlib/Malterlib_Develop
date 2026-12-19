@@ -80,7 +80,7 @@ namespace NMib::NDevelop::NPrivate
 	// depend on an edit already made, or on where the source happened to break its lines.
 	struct CFormattingAnalyzer
 	{
-		explicit CFormattingAnalyzer(CCodeFormattingRequest const &_Request, bool _bAllowConversions = true, bool _bAllowQualifiers = true);
+		explicit CFormattingAnalyzer(DMibKeepsArgument CCodeFormattingRequest const &_Request, bool _bAllowConversions = true, bool _bAllowQualifiers = true);
 
 		CCodeFormattingResult f_Analyze(bool _bVerify);
 		bool f_FindAlternativeHeads(NContainer::TCVector<CAlternativeHeads> &o_Groups) const;
