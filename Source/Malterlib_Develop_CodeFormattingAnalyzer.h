@@ -257,7 +257,7 @@ namespace NMib::NDevelop::NPrivate
 		void fp_PlaceClauseRequirements(umint _iNode, umint _iClause, umint _iClauseLast, umint _iIndent, bool _bPlaceBodies);
 		bool fp_IsCastGroup(umint _iNode) const;
 		bool fp_IsStructuredBinding(umint _iNode) const;
-		CChildSpan fp_ChildrenIn(CCodeNode const &_Node, umint _iFirst, umint _iLast) const;
+		CChildSpan fp_ChildrenIn(DMibReturnsPart() CCodeNode const &_Node, umint _iFirst, umint _iLast) const;
 		bool fp_StartsLineBehindComments(umint _iToken) const;
 		aint fp_FindSharedCaseLabel(umint _iToken) const;
 		umint fp_GetTrailedCodeIndent(umint _iComment) const;

@@ -27,7 +27,7 @@ namespace
 		return Value;
 	}
 
-	CStr const *fg_FindProperty(CEditorConfigProperties const &_Properties, CStr const &_Name)
+	CStr const *fg_FindProperty(DMibReturnsPart() CEditorConfigProperties const &_Properties, CStr const &_Name)
 	{
 		auto pValue = _Properties.f_FindEqual(_Name);
 		if (pValue && *pValue == "unset")
