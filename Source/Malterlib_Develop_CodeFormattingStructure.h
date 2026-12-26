@@ -70,8 +70,8 @@ namespace NMib::NDevelop
 
 		static void fs_SplitSharedAngleClosers(CCodeTokenStream &_Tokens);
 
-		NContainer::TCVector<CCodeNode> const &f_GetNodes() const;
-		CCodeNode const &f_GetRoot() const;
+		DMibReturnsPart() NContainer::TCVector<CCodeNode> const &f_GetNodes() const;
+		DMibReturnsReachable() CCodeNode const &f_GetRoot() const;
 		bool f_IsComplete() const;
 
 		// Byte offset of the construct the builder could not close, when it is not complete.

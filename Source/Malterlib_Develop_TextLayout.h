@@ -32,7 +32,7 @@ namespace NMib::NDevelop
 		explicit CTextLineMap(NStr::CStr const &_Text);
 
 		umint f_GetLineCount() const;
-		CTextLine const &f_GetLine(umint _iLine) const;
+		DMibReturnsPart() CTextLine const &f_GetLine(umint _iLine) const;
 		umint f_GetLineStart(umint _iLine) const;
 		umint f_GetLineContentEnd(umint _iLine) const;
 		umint f_GetLineEnd(umint _iLine) const; // Past the terminator.

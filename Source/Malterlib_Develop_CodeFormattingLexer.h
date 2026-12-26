@@ -75,7 +75,7 @@ namespace NMib::NDevelop
 		CCodeTokenStream() = default;
 		explicit CCodeTokenStream(NStr::CStr const &_Source, CCodeFormattingStyle const *_pStyle = nullptr, ECodeLanguage _Language = ECodeLanguage::mc_Cpp);
 
-		NContainer::TCVector<CCodeToken> const &f_GetTokens() const;
+		DMibReturnsPart() NContainer::TCVector<CCodeToken> const &f_GetTokens() const;
 
 		// False when the source ends inside a comment or literal, which makes the
 		// structure uncertain and the file unsupported for automatic edits.
@@ -93,7 +93,7 @@ namespace NMib::NDevelop
 		NStr::CStr f_GetText(CCodeToken const &_Token) const;
 		bool f_HoldsDirectiveComment(CCodeToken const &_Directive) const;
 		bool f_HoldsDirectiveRawStringLines(CCodeToken const &_Directive) const;
-		NStr::CStr const &f_GetSource() const;
+		DMibReturnsPart() NStr::CStr const &f_GetSource() const;
 		ECodeLanguage f_GetLanguage() const;
 		// Whether the token is C, read without what C++ adds: in a C file, outside its C++ branches.
 		bool f_IsC(CCodeToken const &_Token) const;
